@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Asahikawa WebGIS - Peta interaktif fasilitas di Asahikawa, Hokkaido">
+    <title>Asahikawa WebGIS</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        /* ── Header ── */
+        #header {
+            height: 56px;
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            border-bottom: 1px solid rgba(99, 102, 241, 0.25);
+            display: flex;
+            align-items: center;
+            padding: 0 24px;
+            gap: 14px;
+            z-index: 1000;
+            position: relative;
+        }
+        #header .logo {
+            width: 32px; height: 32px;
+            background: linear-gradient(135deg, #6366f1, #a78bfa);
+            border-radius: 8px;
+            display: grid; place-items: center;
+            font-size: 16px; font-weight: 700; color: #fff;
+        }
+        #header h1 {
+            font-size: 18px; font-weight: 600;
+            background: linear-gradient(90deg, #c7d2fe, #a78bfa);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        #header .subtitle { font-size: 12px; color: #64748b; margin-left: -6px; }
+
+        /* ── Layout ── */
+        #container {
+            display: flex;
+            height: calc(100vh - 56px);
+        }
+
+        /* ── Sidebar ── */
+        #sidebar {
+            width: 320px;
+            min-width: 320px;
+            background: #1e293b;
+            border-right: 1px solid rgba(99, 102, 241, 0.15);
+            overflow-y: auto;
+            padding: 20px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        #sidebar::-webkit-scrollbar { width: 4px; }
+        #sidebar::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+
+        .sidebar-title {
+            font-size: 13px; font-weight: 600; text-transform: uppercase;
+            letter-spacing: 1.2px; color: #94a3b8; margin-bottom: 4px;
+        }
+
+        /* Stat Cards */
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .stat-card {
+            background: linear-gradient(145deg, #1e293b, #162032);
+            border: 1px solid rgba(99, 102, 241, 0.12);
+            border-radius: 12px;
+            padding: 14px;
+            transition: transform 0.2s, border-color 0.2s;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(99, 102, 241, 0.35);
+        }
+        .stat-card .value {
+            font-size: 24px; font-weight: 700;
+            background: linear-gradient(135deg, #818cf8, #a78bfa);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .stat-card .label { font-size: 11px; color: #64748b; margin-top: 2px; }
+        .stat-card.full { grid-column: 1 / -1; }
+
+        /* Sidebar Legend / Filter */
+        .legend-list { display: flex; flex-direction: column; gap: 6px; }
+        .legend-item {
+            display: flex; align-items: center; gap: 10px;
+            padding: 8px 12px;
+            background: rgba(30, 41, 59, 0.6);
+            border: 1px solid rgba(99, 102, 241, 0.08);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s, border-color 0.2s;
+            font-size: 13px;
+        }
+        .legend-item:hover { background: rgba(99, 102, 241, 0.08); border-color: rgba(99, 102, 241, 0.25); }
+        .legend-item.inactive { opacity: 0.35; }
+        .legend-dot {
+            width: 14px; height: 14px; border-radius: 50%;
+            flex-shrink: 0; box-shadow: 0 0 6px rgba(0,0,0,0.3);
+        }
+        .legend-count {
+            margin-left: auto; font-size: 11px; font-weight: 600;
+            background: rgba(99, 102, 241, 0.15); padding: 2px 8px;
+            border-radius: 10px; color: #a5b4fc;
+        }
+
+        /* ── Map ── */
+        #map { flex: 1; z-index: 1; }
+
+        /* ── Custom Marker Icons ── */
+        .custom-marker {
+            display: flex; align-items: center; justify-content: center;
+            width: 34px; height: 34px;
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg);
+            box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+            border: 2px solid #fff;
+        }
+        .custom-marker .marker-icon {
+            transform: rotate(45deg);
+            font-size: 16px;
+            line-height: 1;
+        }
+
+        /* ── Map Legend (bottom-right) ── */
+        .map-legend {
+            background: rgba(15, 23, 42, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(99, 102, 241, 0.25);
+            border-radius: 12px;
+            padding: 14px 18px;
+            color: #e2e8f0;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+            min-width: 170px;
+        }
+        .map-legend h4 {
+            font-size: 13px; font-weight: 700;
+            margin-bottom: 10px; color: #c7d2fe;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid rgba(99, 102, 241, 0.2);
+            padding-bottom: 8px;
+        }
+        .map-legend-row {
+            display: flex; align-items: center; gap: 10px;
+            padding: 4px 0; font-size: 12px; font-weight: 500;
+        }
+        .map-legend-icon {
+            width: 24px; height: 24px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 13px; flex-shrink: 0;
+            border: 1.5px solid rgba(255,255,255,0.3);
+        }
+
+        /* ── Popup ── */
+        .leaflet-popup-content-wrapper {
+            background: #1e293b !important;
+            border: 1px solid rgba(99, 102, 241, 0.3) !important;
+            border-radius: 12px !important;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5) !important;
+            color: #e2e8f0 !important;
+        }
+        .leaflet-popup-tip { background: #1e293b !important; }
+        .leaflet-popup-content { margin: 14px 16px !important; min-width: 230px; }
+        .popup-header {
+            display: flex; align-items: center; gap: 8px;
+            font-size: 15px; font-weight: 700; margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(99,102,241,0.2);
+            color: #c7d2fe;
+        }
+        .popup-header-icon {
+            width: 28px; height: 28px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 14px; flex-shrink: 0;
+        }
+        .popup-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 5px 0; font-size: 12px;
+        }
+        .popup-row .key { color: #94a3b8; font-weight: 500; }
+        .popup-row .val { color: #e2e8f0; font-weight: 600; text-align: right; max-width: 160px; word-break: break-word; }
+        .popup-badge {
+            display: inline-block; padding: 2px 10px; border-radius: 20px;
+            font-size: 11px; font-weight: 600;
+        }
+
+        /* ── Responsive ── */
+        @media (max-width: 768px) {
+            #sidebar { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="header">
+    <div class="logo">旭</div>
+    <h1>Asahikawa WebGIS</h1>
+    <span class="subtitle">旭川市 — Peta Fasilitas</span>
+</div>
+
+<div id="container">
+    <div id="sidebar">
+        <div>
+            <div class="sidebar-title">Ringkasan</div>
+            <div class="stat-grid" id="stat-grid"></div>
+        </div>
+        <div>
+            <div class="sidebar-title">Filter Layer</div>
+            <div class="legend-list" id="legend-list"></div>
+        </div>
+    </div>
+    <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+
+    /* ══════════════════════════════════════
+       Category Configuration (Bahasa Indonesia)
+       ══════════════════════════════════════ */
+    const CATEGORIES = {
+        school:      { label: 'Sekolah',      color: '#f59e0b', icon: '🏫', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="18" height="18"><path d="M12 3L1 9l4 2.18v6L12 21l7-3.82v-6l2-1.09V17h2V9L12 3zm6.82 6L12 12.72 5.18 9 12 5.28 18.82 9zM17 15.99l-5 2.73-5-2.73v-3.72L12 15l5-2.73v3.72z"/></svg>` },
+        university:  { label: 'Universitas',  color: '#8b5cf6', icon: '🎓', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="18" height="18"><path d="M5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82zM12 3L1 9l11 6 9-4.91V17h2V9L12 3z"/></svg>` },
+        hospital:    { label: 'Rumah Sakit',   color: '#ef4444', icon: '🏥', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="18" height="18"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-1 11h-4v4h-4v-4H6v-4h4V6h4v4h4v4z"/></svg>` },
+        bank:        { label: 'Bank',          color: '#3b82f6', icon: '🏦', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="18" height="18"><path d="M4 10v7h3v-7H4zm6 0v7h3v-7h-3zM2 22h19v-3H2v3zm14-12v7h3v-7h-3zm-4.5-9L2 6v2h19V6l-9.5-5z"/></svg>` },
+        convenience: { label: 'Minimarket',    color: '#10b981', icon: '🏪', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="18" height="18"><path d="M20 4H4v2h16V4zm1 10v-2l-1-5H4l-1 5v2h1v6h10v-6h4v6h2v-6h1zm-9 4H6v-4h6v4z"/></svg>` },
+        supermarket: { label: 'Supermarket',   color: '#06b6d4', icon: '🛒', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="18" height="18"><path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"/></svg>` },
+        other:       { label: 'Lainnya',       color: '#64748b', icon: '📍', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="18" height="18"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>` }
+    };
+
+    /* ── Classify feature ── */
+    function classify(props) {
+        if (props.amenity === 'school')      return 'school';
+        if (props.amenity === 'university' || props.amenity === 'college') return 'university';
+        if (props.amenity === 'hospital' || props.amenity === 'clinic')    return 'hospital';
+        if (props.amenity === 'bank')        return 'bank';
+        if (props.shop   === 'convenience')  return 'convenience';
+        if (props.shop   === 'supermarket')  return 'supermarket';
+        return 'other';
+    }
+
+    /* ══════════════════════════════════════
+       Map Initialization
+       ══════════════════════════════════════ */
+    const map = L.map('map', { zoomControl: false }).setView([43.77, 142.37], 12);
+    L.control.zoom({ position: 'topright' }).addTo(map);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        maxZoom: 19
+    }).addTo(map);
+
+    /* ══════════════════════════════════════
+       Custom Marker Icon Factory
+       ══════════════════════════════════════ */
+    function makeIcon(cat) {
+        const cfg = CATEGORIES[cat];
+        return L.divIcon({
+            className: '',
+            html: `<div class="custom-marker" style="background:${cfg.color};">
+                     <span class="marker-icon">${cfg.svg}</span>
+                   </div>`,
+            iconSize: [34, 34],
+            iconAnchor: [17, 34],
+            popupAnchor: [0, -34]
+        });
+    }
+
+    /* ══════════════════════════════════════
+       Popup Builder (Bahasa Indonesia)
+       ══════════════════════════════════════ */
+    function buildPopup(props, cat) {
+        const cfg = CATEGORIES[cat];
+        const name = props.name || 'Tidak Diketahui';
+
+        let html = `<div class="popup-header">
+                      <div class="popup-header-icon" style="background:${cfg.color}">${cfg.svg}</div>
+                      <span>${name}</span>
+                    </div>`;
+
+        /* Jenis */
+        html += `<div class="popup-row">
+                   <span class="key">Jenis</span>
+                   <span class="popup-badge" style="background:${cfg.color}22;color:${cfg.color}">${cfg.label}</span>
+                 </div>`;
+
+        /* Jam Operasional */
+        if (props.opening_hours) {
+            html += `<div class="popup-row">
+                       <span class="key">Jam Operasional</span>
+                       <span class="val">${props.opening_hours}</span>
+                     </div>`;
+        }
+
+        /* ID OSM */
+        if (props.osm_id) {
+            html += `<div class="popup-row">
+                       <span class="key">ID OSM</span>
+                       <span class="val">${props.osm_id}</span>
+                     </div>`;
+        }
+
+        /* Operator */
+        if (props.operator) {
+            html += `<div class="popup-row">
+                       <span class="key">Operator</span>
+                       <span class="val">${props.operator}</span>
+                     </div>`;
+        }
+
+        /* Koordinat */
+        if (props._coords) {
+            html += `<div class="popup-row">
+                       <span class="key">Koordinat</span>
+                       <span class="val">${props._coords[1].toFixed(5)}, ${props._coords[0].toFixed(5)}</span>
+                     </div>`;
+        }
+
+        return html;
+    }
+
+    /* ══════════════════════════════════════
+       Load GeoJSON Data
+       ══════════════════════════════════════ */
+    const layerGroups = {};
+    const counts = {};
+    Object.keys(CATEGORIES).forEach(k => {
+        layerGroups[k] = L.layerGroup().addTo(map);
+        counts[k] = 0;
+    });
+
+    fetch('Data/WebGIS_Ashikawa.geojson')
+        .then(r => r.json())
+        .then(data => {
+            const total = data.features.length;
+
+            data.features.forEach(f => {
+                const cat = classify(f.properties);
+                counts[cat]++;
+                const cfg = CATEGORIES[cat];
+
+                let latlng;
+                if (f.geometry.type === 'Point') {
+                    latlng = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+                    f.properties._coords = f.geometry.coordinates;
+                } else if (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon') {
+                    const coords = f.geometry.type === 'Polygon'
+                        ? f.geometry.coordinates[0]
+                        : f.geometry.coordinates[0][0];
+                    let sumLat = 0, sumLng = 0;
+                    coords.forEach(c => { sumLng += c[0]; sumLat += c[1]; });
+                    latlng = [sumLat / coords.length, sumLng / coords.length];
+                    f.properties._coords = [sumLng / coords.length, sumLat / coords.length];
+
+                    /* Draw polygon outline */
+                    L.geoJSON(f, {
+                        style: {
+                            color: cfg.color, weight: 2, opacity: 0.7,
+                            fillColor: cfg.color, fillOpacity: 0.15
+                        }
+                    }).addTo(layerGroups[cat]);
+                }
+
+                if (latlng) {
+                    L.marker(latlng, { icon: makeIcon(cat) })
+                        .bindPopup(buildPopup(f.properties, cat), { maxWidth: 300 })
+                        .addTo(layerGroups[cat]);
+                }
+            });
+
+            buildSidebar(total, counts);
+            buildMapLegend(counts);
+        })
+        .catch(err => console.error('Gagal memuat GeoJSON:', err));
+
+    /* ══════════════════════════════════════
+       Sidebar Builder
+       ══════════════════════════════════════ */
+    function buildSidebar(total, counts) {
+        /* Stats */
+        const grid = document.getElementById('stat-grid');
+        grid.innerHTML = `
+            <div class="stat-card full">
+                <div class="value">${total}</div>
+                <div class="label">Total Fasilitas</div>
+            </div>
+            ${Object.entries(CATEGORIES)
+                .filter(([k]) => counts[k] > 0)
+                .map(([k, v]) =>
+                    `<div class="stat-card">
+                        <div class="value">${counts[k]}</div>
+                        <div class="label">${v.icon} ${v.label}</div>
+                    </div>`
+                ).join('')}`;
+
+        /* Layer toggle list */
+        const legend = document.getElementById('legend-list');
+        const active = {};
+        Object.keys(CATEGORIES).forEach(k => active[k] = true);
+
+        Object.entries(CATEGORIES).forEach(([key, cfg]) => {
+            if (counts[key] === 0) return;
+            const item = document.createElement('div');
+            item.className = 'legend-item';
+            item.innerHTML = `
+                <span class="legend-dot" style="background:${cfg.color}"></span>
+                <span>${cfg.icon} ${cfg.label}</span>
+                <span class="legend-count">${counts[key]}</span>`;
+            item.addEventListener('click', () => {
+                active[key] = !active[key];
+                item.classList.toggle('inactive', !active[key]);
+                if (active[key]) map.addLayer(layerGroups[key]);
+                else map.removeLayer(layerGroups[key]);
+            });
+            legend.appendChild(item);
+        });
+    }
+
+    /* ══════════════════════════════════════
+       Map Legend Control (Bottom-Right)
+       ══════════════════════════════════════ */
+    function buildMapLegend(counts) {
+        const LegendControl = L.Control.extend({
+            options: { position: 'bottomright' },
+            onAdd: function () {
+                const div = L.DomUtil.create('div', 'map-legend');
+                let html = '<h4>📋 Legenda</h4>';
+                Object.entries(CATEGORIES).forEach(([key, cfg]) => {
+                    if (counts[key] === 0) return;
+                    html += `<div class="map-legend-row">
+                                <div class="map-legend-icon" style="background:${cfg.color}">
+                                    ${cfg.svg.replace('width="18" height="18"', 'width="14" height="14"')}
+                                </div>
+                                <span>${cfg.label}</span>
+                             </div>`;
+                });
+                div.innerHTML = html;
+                L.DomEvent.disableClickPropagation(div);
+                return div;
+            }
+        });
+        new LegendControl().addTo(map);
+    }
+
+})();
+</script>
+</body>
+</html>
